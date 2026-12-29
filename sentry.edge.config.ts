@@ -6,7 +6,7 @@ Sentry.init({
   dsn,
   enabled: Boolean(dsn),
   environment: process.env.VERCEL_ENV || process.env.NODE_ENV,
-  sendDefaultPii: false,
+  dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
   tracesSampleRate: 0.05,
   beforeSend(event) {
     event.user = undefined;
