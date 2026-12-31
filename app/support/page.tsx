@@ -33,12 +33,11 @@ export default function SupportPage() {
     setIsSending(true);
     setError("");
 
-    const form = new FormData(event.currentTarget);
     try {
       const response = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, subject, category, message, website: form.get("website"), turnstileToken }),
+        body: JSON.stringify({ email, subject, category, message, turnstileToken }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; ticketNumber?: string };
       if (!response.ok || !data.ticketNumber) {
@@ -81,7 +80,6 @@ export default function SupportPage() {
                 <Link href="/withdrawal" style={{ color: "#6d28d9", fontWeight: 800 }}>{t("withdrawal and refund form", "formularza odstąpienia i zwrotu")}</Link>.
               </p>
               <form onSubmit={submit} style={{ display: "grid", gap: 18 }}>
-                <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-10000px" }} />
                 <label style={labelStyle}>{t("Email", "E-mail")}<input required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" style={inputStyle} /></label>
                 <label style={labelStyle}>{t("Category", "Kategoria")}<select required value={category} onChange={(e) => setCategory(e.target.value)} style={inputStyle}><option value="">{t("Choose a category", "Wybierz kategorię")}</option>{categories.map(([english, polish]) => <option key={english} value={english}>{language === "pl" ? polish : english}</option>)}</select></label>
                 <label style={labelStyle}>{t("Subject", "Temat")}<input required minLength={3} maxLength={140} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t("Short summary of the problem", "Krótkie podsumowanie problemu")} style={inputStyle} /></label>

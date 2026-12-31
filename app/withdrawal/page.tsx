@@ -26,7 +26,6 @@ export default function WithdrawalPage() {
     }
     setIsSending(true);
     setError("");
-    const form = new FormData(event.currentTarget);
     const message = [
       `Request type: ${requestType}`,
       `Subscription/payment date: ${purchaseDate || "Not provided"}`,
@@ -43,7 +42,6 @@ export default function WithdrawalPage() {
           category: "Withdrawal / refund",
           subject: requestType,
           message,
-          website: form.get("website"),
           turnstileToken,
         }),
       });
@@ -80,7 +78,6 @@ export default function WithdrawalPage() {
               <p style={{ margin: "0 0 10px", color: "#64748b", lineHeight: 1.6 }}>Use this form to tell Scriboo that you want to withdraw from a subscription or ask for a refund. You do not have to give a reason for a statutory withdrawal.</p>
               <p style={{ margin: "0 0 28px", color: "#64748b", lineHeight: 1.6, fontSize: 13 }}>We normally respond within 14 days where Polish consumer law requires that deadline. A refund is made to the original payment method after the request is reviewed.</p>
               <form onSubmit={submit} style={{ display: "grid", gap: 18 }}>
-                <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-10000px" }} />
                 <label style={labelStyle}>Scriboo account email<input required type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" style={inputStyle} /></label>
                 <label style={labelStyle}>What do you want?<select value={requestType} onChange={(event) => setRequestType(event.target.value)} style={inputStyle}><option>Withdrawal from subscription</option><option>Refund request</option><option>Withdrawal and refund request</option></select></label>
                 <label style={labelStyle}>Subscription or payment date (if known)<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} style={inputStyle} /></label>

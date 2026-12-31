@@ -64,10 +64,6 @@ export async function POST(request: NextRequest) {
   const subject = typeof data.subject === "string" ? data.subject.trim() : "";
   const category = typeof data.category === "string" ? data.category.trim() : "";
   const message = typeof data.message === "string" ? data.message.trim() : "";
-  const website = typeof data.website === "string" ? data.website.trim() : "";
-
-  // Hidden honeypot field: silently accept bot submissions without emailing.
-  if (website) return NextResponse.json({ ok: true });
 
   const rateLimit = await enforceRateLimit(request, {
     action: "support-request",
