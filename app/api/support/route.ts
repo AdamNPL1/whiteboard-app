@@ -1,13 +1,15 @@
 import { randomBytes } from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
-import { sendSupportRequestEmails } from "@/lib/email";
+import { enqueueEmail, type EmailJob } from "@/lib/email-queue";
+import { attemptInitialEmailDelivery } from "@/lib/email-delivery";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { reportOperationalError } from "@/lib/monitoring";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const categories = new Set([
   "Billing",
@@ -99,15 +101,19 @@ export async function POST(request: NextRequest) {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const ticketNumber = `SUP-${date}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
-  try {
-    await sendSupportRequestEmails({
+  const job: EmailJob = {
+    kind: "support_request",
+    payload: {
       ticketNumber,
       requesterEmail: email,
       subject,
       category,
       message,
       accountId: user?.id,
-    });
+    },
+  };
+  try {
+    await enqueueEmail(job);
   } catch (error) {
     console.error("Support request email failed", error);
     reportOperationalError(error, { area: "email", operation: "support-request" });
@@ -116,6 +122,14 @@ export async function POST(request: NextRequest) {
       { status: 503 }
     );
   }
+
+  after(async () => {
+    try {
+      await attemptInitialEmailDelivery(job);
+    } catch (error) {
+      reportOperationalError(error, { area: "email", operation: "initial-support-delivery" });
+    }
+  });
 
   return NextResponse.json({ ok: true, ticketNumber });
 }

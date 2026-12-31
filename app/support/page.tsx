@@ -65,7 +65,7 @@ export default function SupportPage() {
             <div style={{ textAlign: "center", padding: "28px 0" }}>
               <CheckCircle2 size={52} color="#16a34a" style={{ marginBottom: 18 }} />
               <h1 style={{ margin: "0 0 12px", fontSize: 30 }}>{t("We received your request", "Otrzymaliśmy Twoje zgłoszenie")}</h1>
-              <p style={{ margin: "0 auto 22px", maxWidth: 500, color: "#64748b", lineHeight: 1.6 }}>{t("A confirmation was sent to", "Potwierdzenie wysłaliśmy na")} <strong>{email}</strong>. {t("Keep this number so we can quickly find your request.", "Zachowaj ten numer, abyśmy mogli szybko znaleźć zgłoszenie.")}</p>
+              <p style={{ margin: "0 auto 22px", maxWidth: 500, color: "#64748b", lineHeight: 1.6 }}>{t("Your confirmation email is queued for delivery to", "Potwierdzenie oczekuje na wysłanie na adres")} <strong>{email}</strong>. {t("Keep this number so we can quickly find your request.", "Zachowaj ten numer, abyśmy mogli szybko znaleźć zgłoszenie.")}</p>
               <div style={{ display: "inline-block", padding: "14px 20px", borderRadius: 12, background: "#f5f3ff", color: "#6d28d9", fontSize: 18, fontWeight: 800, letterSpacing: ".04em" }}>{ticketNumber}</div>
             </div>
           ) : (

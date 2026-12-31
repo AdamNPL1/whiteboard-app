@@ -69,7 +69,7 @@ export default function WithdrawalPage() {
             <div style={{ textAlign: "center", padding: "28px 0" }}>
               <CheckCircle2 size={52} color="#16a34a" style={{ marginBottom: 18 }} />
               <h1 style={{ margin: "0 0 12px", fontSize: 30 }}>Your request was received</h1>
-              <p style={{ margin: "0 auto 22px", maxWidth: 520, color: "#64748b", lineHeight: 1.6 }}>We sent proof of receipt to <strong>{email}</strong>. Keep the reference number below. We will review the request and reply by email.</p>
+              <p style={{ margin: "0 auto 22px", maxWidth: 520, color: "#64748b", lineHeight: 1.6 }}>Your confirmation email is queued for delivery to <strong>{email}</strong>. Keep the reference number below. We will review the request and reply by email.</p>
               <div style={{ display: "inline-block", padding: "14px 20px", borderRadius: 12, background: "#f5f3ff", color: "#6d28d9", fontSize: 18, fontWeight: 800 }}>{ticketNumber}</div>
             </div>
           ) : (

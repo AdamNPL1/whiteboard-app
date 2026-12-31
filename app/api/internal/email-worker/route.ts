@@ -1,28 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import {
-  deliverAccountDeletedEmail,
-  deliverBoardShareInviteEmail,
-  deliverSubscriptionLifecycleEmail,
-  deliverSupportRequestEmails,
-} from "@/lib/email";
-import type { EmailJob } from "@/lib/email-queue";
+﻿import { NextRequest, NextResponse } from "next/server";
+import { processClaimedEmailJob, type ClaimedJob } from "@/lib/email-delivery";
 import { reportOperationalError } from "@/lib/monitoring";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-type ClaimedJob = { id: string; kind: EmailJob["kind"]; payload: EmailJob["payload"]; attempts: number };
-
-const deliver = async (job: ClaimedJob) => {
-  switch (job.kind) {
-    case "board_share_invite": return deliverBoardShareInviteEmail(job.payload as Extract<EmailJob, { kind: "board_share_invite" }>["payload"]);
-    case "account_deleted": return deliverAccountDeletedEmail(job.payload as Extract<EmailJob, { kind: "account_deleted" }>["payload"]);
-    case "subscription_lifecycle": return deliverSubscriptionLifecycleEmail(job.payload as Extract<EmailJob, { kind: "subscription_lifecycle" }>["payload"]);
-    case "support_request": return deliverSupportRequestEmails(job.payload as Extract<EmailJob, { kind: "support_request" }>["payload"]);
-    default: throw new Error("UNKNOWN_EMAIL_KIND");
-  }
-};
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -38,24 +20,13 @@ export async function GET(request: NextRequest) {
   let failed = 0;
   for (const job of (data ?? []) as ClaimedJob[]) {
     try {
-      await deliver(job);
-      const { error: updateError } = await client.from("email_jobs").update({ status: "sent", sent_at: new Date().toISOString(), processing_started_at: null, last_error_code: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-      if (updateError) throw updateError;
-      sent += 1;
-    } catch (deliveryError) {
-      const terminal = job.attempts >= 5;
-      const delayMinutes = [5, 15, 60, 360][Math.min(Math.max(job.attempts - 1, 0), 3)];
-      await client.from("email_jobs").update({
-        status: terminal ? "failed" : "pending",
-        available_at: new Date(Date.now() + delayMinutes * 60_000).toISOString(),
-        processing_started_at: null,
-        last_error_code: deliveryError instanceof Error ? deliveryError.name.slice(0, 80) : "DELIVERY_FAILED",
-        updated_at: new Date().toISOString(),
-      }).eq("id", job.id);
-      if (terminal) {
-        failed += 1;
-        reportOperationalError(deliveryError, { area: "email", operation: `permanent-failure-${job.kind}` });
-      } else retried += 1;
+      const outcome = await processClaimedEmailJob(client, job);
+      if (outcome === "sent") sent += 1;
+      else if (outcome === "retried") retried += 1;
+      else failed += 1;
+    } catch (error) {
+      failed += 1;
+      reportOperationalError(error, { area: "email", operation: "update-email-queue" });
     }
   }
   await client.from("email_jobs").delete().eq("status", "sent").lt("sent_at", new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString());

@@ -317,8 +317,6 @@ export const deliverAccountDeletedEmail = async ({
 
 export const sendSubscriptionLifecycleEmail = async (payload: SubscriptionLifecycleEmailParams) =>
   enqueueEmail({ kind: "subscription_lifecycle", payload });
-export const sendSupportRequestEmails = async (payload: SupportRequestEmailParams) =>
-  enqueueEmail({ kind: "support_request", payload });
 export const sendBoardShareInviteEmail = async (payload: BoardShareInviteEmailParams) =>
   enqueueEmail({ kind: "board_share_invite", payload });
 export const sendAccountDeletedEmail = async (payload: AccountDeletedEmailParams) =>
