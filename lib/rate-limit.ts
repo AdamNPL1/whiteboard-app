@@ -17,7 +17,9 @@ type RateLimitResult = {
   allowed: boolean;
   retryAfter: number;
   limit: number;
-};
+} & ({ unavailable?: false } | { allowed: false; unavailable: true });
+
+const unavailableRetryAfterSeconds = 15;
 
 type MemoryEntry = { count: number; resetAt: number };
 
@@ -81,10 +83,20 @@ const consumeBucket = async (
         limit,
       };
     }
-  } catch (error) {
-    console.warn("Durable rate limiter unavailable; using local fallback", error);
+  } catch {
+    // Handle a failed RPC and an invalid response the same way.
   }
 
+  if (process.env.NODE_ENV === "production") {
+    reportOperationalMessage("Distributed rate limiter unavailable", {
+      area: "security",
+      operation: action,
+      statusCode: 503,
+    });
+    return { allowed: false, unavailable: true, retryAfter: unavailableRetryAfterSeconds, limit };
+  }
+
+  console.warn("Distributed rate limiter unavailable; using local development fallback");
   return consumeMemoryBucket(`${action}:${identifierHash}`, limit, windowSeconds);
 };
 
@@ -108,7 +120,7 @@ export const enforceRateLimit = async (
       options.windowSeconds
     );
     if (!result.allowed) {
-      if (options.action.startsWith("auth-")) {
+      if (!result.unavailable && options.action.startsWith("auth-")) {
         reportOperationalMessage("Authentication rate limit exceeded", {
           area: "security",
           operation: options.action,
@@ -124,9 +136,13 @@ export const enforceRateLimit = async (
 
 export const rateLimitResponse = (result: RateLimitResult) =>
   NextResponse.json(
-    { error: "Too many requests. Please wait and try again." },
     {
-      status: 429,
+      error: result.unavailable
+        ? "This service is temporarily unavailable. Please try again shortly."
+        : "Too many requests. Please wait and try again.",
+    },
+    {
+      status: result.unavailable ? 503 : 429,
       headers: {
         "Retry-After": String(result.retryAfter),
         "X-RateLimit-Limit": String(result.limit),
