@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { ArrowLeft, CheckCircle2, RotateCcw, Send } from "lucide-react";
+import TurnstileWidget from "@/app/components/TurnstileWidget";
 
 export default function WithdrawalPage() {
   const [email, setEmail] = useState("");
@@ -13,10 +14,16 @@ export default function WithdrawalPage() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const [ticketNumber, setTicketNumber] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSending) return;
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() && !turnstileToken) {
+      setError("Complete security verification or email support@scribooapp.com.");
+      return;
+    }
     setIsSending(true);
     setError("");
     const form = new FormData(event.currentTarget);
@@ -37,6 +44,7 @@ export default function WithdrawalPage() {
           subject: requestType,
           message,
           website: form.get("website"),
+          turnstileToken,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; ticketNumber?: string };
@@ -48,6 +56,8 @@ export default function WithdrawalPage() {
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
     } finally {
+      setTurnstileToken("");
+      setTurnstileReset((current) => current + 1);
       setIsSending(false);
     }
   };
@@ -76,6 +86,7 @@ export default function WithdrawalPage() {
                 <label style={labelStyle}>Subscription or payment date (if known)<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} style={inputStyle} /></label>
                 <label style={{ ...labelStyle, display: "flex", gridTemplateColumns: "none", alignItems: "flex-start", gap: 10, fontWeight: 650 }}><input type="checkbox" checked={cancelRenewal} onChange={(event) => setCancelRenewal(event.target.checked)} style={{ marginTop: 3 }} /><span>Ask Scriboo support to cancel future renewal as part of this request. This form records your request; it does not change Stripe instantly. For immediate self-service cancellation, use Manage billing in your Scriboo account. Paid access normally remains until the end of the already-paid period unless the law or an approved refund requires otherwise.</span></label>
                 <label style={labelStyle}>Reason or additional information (optional)<textarea maxLength={3000} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="You may leave this blank for a withdrawal." rows={6} style={{ ...inputStyle, height: "auto", paddingTop: 13, resize: "vertical" }} /></label>
+                <TurnstileWidget onTokenChange={setTurnstileToken} resetSignal={turnstileReset} />
                 {error && <div role="alert" style={{ padding: "12px 14px", borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 13, fontWeight: 700 }}>{error}</div>}
                 <button disabled={isSending} style={{ height: 48, border: 0, borderRadius: 12, background: "linear-gradient(90deg, #7c3aed, #22aeca)", color: "white", fontWeight: 800, fontSize: 15, cursor: isSending ? "default" : "pointer", opacity: isSending ? .7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}><Send size={17} />{isSending ? "Sending..." : "Send request"}</button>
                 <p style={{ margin: 0, color: "#64748b", fontSize: 12, lineHeight: 1.6 }}>Read the <Link href="/terms" style={{ color: "#6d28d9", fontWeight: 700 }}>Terms of Service</Link>. You may also email support@scribooapp.com directly.</p>

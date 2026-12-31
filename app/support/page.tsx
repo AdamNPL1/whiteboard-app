@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { ArrowLeft, CheckCircle2, Headphones, Send } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
+import TurnstileWidget from "@/app/components/TurnstileWidget";
 
 export default function SupportPage() {
   const { language, text: t } = useLanguage();
@@ -19,10 +20,16 @@ export default function SupportPage() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const [ticketNumber, setTicketNumber] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSending) return;
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() && !turnstileToken) {
+      setError(t("Complete security verification or email support@scribooapp.com.", "Ukończ weryfikację lub napisz na support@scribooapp.com."));
+      return;
+    }
     setIsSending(true);
     setError("");
 
@@ -31,7 +38,7 @@ export default function SupportPage() {
       const response = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, subject, category, message, website: form.get("website") }),
+        body: JSON.stringify({ email, subject, category, message, website: form.get("website"), turnstileToken }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; ticketNumber?: string };
       if (!response.ok || !data.ticketNumber) {
@@ -42,6 +49,8 @@ export default function SupportPage() {
     } catch {
       setError(t("Could not reach the server. Check your connection and try again.", "Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie."));
     } finally {
+      setTurnstileToken("");
+      setTurnstileReset((current) => current + 1);
       setIsSending(false);
     }
   };
@@ -77,6 +86,7 @@ export default function SupportPage() {
                 <label style={labelStyle}>{t("Category", "Kategoria")}<select required value={category} onChange={(e) => setCategory(e.target.value)} style={inputStyle}><option value="">{t("Choose a category", "Wybierz kategorię")}</option>{categories.map(([english, polish]) => <option key={english} value={english}>{language === "pl" ? polish : english}</option>)}</select></label>
                 <label style={labelStyle}>{t("Subject", "Temat")}<input required minLength={3} maxLength={140} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t("Short summary of the problem", "Krótkie podsumowanie problemu")} style={inputStyle} /></label>
                 <label style={labelStyle}>{t("Message", "Wiadomość")}<textarea required minLength={10} maxLength={5000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t("Explain what happened and what you expected...", "Opisz, co się wydarzyło i czego oczekiwałeś...")} rows={7} style={{ ...inputStyle, height: "auto", paddingTop: 13, resize: "vertical" }} /><span style={{ justifySelf: "end", color: "#94a3b8", fontSize: 11 }}>{message.length}/5000</span></label>
+                <TurnstileWidget onTokenChange={setTurnstileToken} resetSignal={turnstileReset} />
                 {error && <div role="alert" style={{ padding: "12px 14px", borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 13, fontWeight: 700 }}>{error}</div>}
                 <button disabled={isSending} style={{ height: 48, border: 0, borderRadius: 12, background: "linear-gradient(90deg, #7c3aed, #22aeca)", color: "white", fontWeight: 800, fontSize: 15, cursor: isSending ? "default" : "pointer", opacity: isSending ? .7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}><Send size={17} />{isSending ? t("Sending...", "Wysyłanie...") : t("Send request", "Wyślij zgłoszenie")}</button>
               </form>

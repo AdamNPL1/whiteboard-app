@@ -5,6 +5,7 @@ import { sendSupportRequestEmails } from "@/lib/email";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { reportOperationalError } from "@/lib/monitoring";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 
@@ -20,15 +21,44 @@ const categories = new Set([
 ]);
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Allow JSON escaping of the full message and room for the verification token.
+const maxRequestBytes = 40 * 1024;
+const tooLarge = () =>
+  NextResponse.json({ error: "Support request is too large." }, { status: 413 });
 
 export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (Number(request.headers.get("content-length")) > maxRequestBytes) {
+    return tooLarge();
   }
 
+  let body: unknown;
+  const reader = request.body?.getReader();
+  try {
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let json = "";
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > maxRequestBytes) {
+          void reader.cancel().catch(() => {});
+          return tooLarge();
+        }
+        json += decoder.decode(value, { stream: true });
+      }
+    }
+    body = JSON.parse(json + decoder.decode());
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  } finally {
+    reader?.releaseLock();
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   const data = body as Record<string, unknown>;
   const email = typeof data.email === "string" ? data.email.trim() : "";
   const subject = typeof data.subject === "string" ? data.subject.trim() : "";
@@ -58,6 +88,14 @@ export async function POST(request: NextRequest) {
   }
   if (message.length < 10 || message.length > 5000) {
     return NextResponse.json({ error: "Message must be between 10 and 5,000 characters." }, { status: 400 });
+  }
+
+  const token = typeof data.turnstileToken === "string" ? data.turnstileToken : undefined;
+  if (!(await verifyTurnstileToken(request, token))) {
+    return NextResponse.json(
+      { error: "Security verification failed. Please try again or email support@scribooapp.com." },
+      { status: 403 }
+    );
   }
 
   const supabase = createSupabaseServerAuthClient({ getAll: () => request.cookies.getAll() });
