@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { selectBoardForUser } from "@/lib/board-store";
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
 import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
@@ -20,6 +21,14 @@ export async function POST(
   }
 
   const { boardId } = await context.params;
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "board-select",
+    limit: 120,
+    windowSeconds: 60,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
   try {
     const {

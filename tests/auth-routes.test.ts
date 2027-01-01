@@ -56,6 +56,19 @@ describe("authentication routes", () => {
     };
   });
 
+  it("rejects an oversized login body before checking credentials", async () => {
+    const loginRequest = request("/api/auth/login", {
+      email: "person@example.com",
+      password: "a".repeat(16 * 1024),
+    });
+    expect(loginRequest.headers.has("content-length")).toBe(false);
+
+    const response = await login(loginRequest);
+
+    expect(response.status).toBe(413);
+    expect(mocks.client.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
   it("validates registration before creating an account", async () => {
     const response = await register(
       request("/api/auth/register", {

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { allDevices?: boolean } | null;
+  const parsedBody = await readBoundedJson(request, 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as { allDevices?: boolean } | null;
   const responseCookies: Array<{
     name: string;
     value: string;

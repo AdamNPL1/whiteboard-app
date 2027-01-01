@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import type { PushSubscription } from "web-push";
 
 import {
@@ -23,7 +25,17 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const body = await request.json().catch(() => null) as { subscription?: PushSubscription } | null;
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "call-notifications-update",
+    limit: 60,
+    windowSeconds: 300,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
+  const parsedBody = await readBoundedJson(request, 16 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as { subscription?: PushSubscription } | null;
   const subscription = body?.subscription;
   if (!subscription?.endpoint || subscription.endpoint.length > 2_048 || !subscription.keys?.p256dh || !subscription.keys.auth) {
     return NextResponse.json({ error: "Invalid push subscription." }, { status: 400 });
@@ -35,7 +47,17 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const body = await request.json().catch(() => null) as {
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "call-notifications-update",
+    limit: 60,
+    windowSeconds: 300,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
+  const parsedBody = await readBoundedJson(request, 2 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as {
     enabled?: boolean; ringingEnabled?: boolean; dndUntil?: string | null;
   } | null;
   if (typeof body?.enabled !== "boolean" || typeof body.ringingEnabled !== "boolean") {
@@ -53,7 +75,17 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const body = await request.json().catch(() => null) as { endpoint?: string } | null;
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "call-notifications-update",
+    limit: 60,
+    windowSeconds: 300,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
+  const parsedBody = await readBoundedJson(request, 16 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as { endpoint?: string } | null;
   if (!body?.endpoint || body.endpoint.length > 2_048) return NextResponse.json({ error: "Invalid subscription." }, { status: 400 });
   await deleteCallPushSubscription(user.id, body.endpoint);
   return NextResponse.json({ subscribed: false });

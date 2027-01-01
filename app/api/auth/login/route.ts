@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { normalizeEmail } from "@/lib/auth-utils";
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
@@ -10,7 +11,9 @@ import { verifyTurnstileToken } from "@/lib/turnstile";
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 16 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | {
         email?: string;
         password?: string;

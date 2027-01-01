@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import {
   getBoardForUser,
   moveBoardToTrashForUser,
@@ -17,6 +18,8 @@ import {
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+const maxBoardSaveRequestBytes = MAX_BOARD_DOCUMENT_BYTES + 64 * 1024;
+const boardSaveTooLarge = "This board is too large to save. Remove some large images and try again.";
 
 export async function GET(
   request: NextRequest,
@@ -69,15 +72,8 @@ export async function PUT(
   context: { params: Promise<{ boardId: string }> }
 ) {
   const saveStartedAt = Date.now();
-  const declaredLength = Number(request.headers.get("content-length") ?? "0");
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > MAX_BOARD_DOCUMENT_BYTES + 64 * 1024
-  ) {
-    return NextResponse.json(
-      { error: "This board is too large to save. Remove some large images and try again." },
-      { status: 413 }
-    );
+  if (Number(request.headers.get("content-length")) > maxBoardSaveRequestBytes) {
+    return requestBodyTooLarge(boardSaveTooLarge);
   }
   const user = await getSupabaseUserFromRequest(request);
   const supabase = createSupabaseServerAuthClient({
@@ -91,7 +87,9 @@ export async function PUT(
   const { boardId } = await context.params;
   const rateLimit = await enforceRateLimit(request, { action: "board-save", limit: 300, windowSeconds: 300, identifiers: [user.id, boardId] });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, maxBoardSaveRequestBytes);
+  if (parsedBody.tooLarge) return requestBodyTooLarge(boardSaveTooLarge);
+  const body = parsedBody.value as
     | {
         elements?: unknown[];
         canvasBackground?: string;
@@ -212,7 +210,9 @@ export async function PATCH(
   const { boardId } = await context.params;
   const rateLimit = await enforceRateLimit(request, { action: "board-settings", limit: 60, windowSeconds: 900, identifiers: [user.id, boardId] });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 8 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | {
         name?: string;
         starred?: boolean;

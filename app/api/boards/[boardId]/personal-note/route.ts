@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 
@@ -33,10 +35,20 @@ export async function PUT(
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { boardId } = await context.params;
-  const body = (await request.json().catch(() => null)) as { title?: unknown; content?: unknown } | null;
+  const parsedBody = await readBoundedJson(request, 640 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as { title?: unknown; content?: unknown } | null;
   if (typeof body?.title !== "string" || typeof body?.content !== "string" || body.title.length > 120 || body.content.length > 100000) {
     return NextResponse.json({ error: "Invalid private note." }, { status: 400 });
   }
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "board-personal-note-save",
+    limit: 300,
+    windowSeconds: 300,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
   const supabase = createSupabaseServerAuthClient({ getAll: () => request.cookies.getAll() });
   const { data, error } = await supabase
     .from("board_personal_notes")

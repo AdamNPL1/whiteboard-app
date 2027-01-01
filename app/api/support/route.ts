@@ -6,6 +6,7 @@ import { attemptInitialEmailDelivery } from "@/lib/email-delivery";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { reportOperationalError } from "@/lib/monitoring";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
@@ -25,39 +26,10 @@ const categories = new Set([
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Allow JSON escaping of the full message and room for the verification token.
 const maxRequestBytes = 40 * 1024;
-const tooLarge = () =>
-  NextResponse.json({ error: "Support request is too large." }, { status: 413 });
-
 export async function POST(request: NextRequest) {
-  if (Number(request.headers.get("content-length")) > maxRequestBytes) {
-    return tooLarge();
-  }
-
-  let body: unknown;
-  const reader = request.body?.getReader();
-  try {
-    const decoder = new TextDecoder();
-    let bytes = 0;
-    let json = "";
-    if (reader) {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > maxRequestBytes) {
-          void reader.cancel().catch(() => {});
-          return tooLarge();
-        }
-        json += decoder.decode(value, { stream: true });
-      }
-    }
-    body = JSON.parse(json + decoder.decode());
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  } finally {
-    reader?.releaseLock();
-  }
-
+  const parsedBody = await readBoundedJson(request, maxRequestBytes);
+  if (parsedBody.tooLarge) return requestBodyTooLarge("Support request is too large.");
+  const body = parsedBody.value;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }

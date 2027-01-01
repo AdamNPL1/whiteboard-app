@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { removeBoardShareForUser } from "@/lib/board-store";
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
 import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
@@ -18,6 +19,14 @@ export async function DELETE(
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "board-share-remove",
+    limit: 60,
+    windowSeconds: 300,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
   const {
     data: { user: authUser },

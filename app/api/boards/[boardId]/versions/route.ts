@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import {
   getBoardVersionsForUser,
   restoreBoardVersionForUser,
@@ -76,7 +77,9 @@ export async function POST(
   const { boardId } = await context.params;
   const rateLimit = await enforceRateLimit(request, { action: "board-version-restore", limit: 20, windowSeconds: 3600, identifiers: [user.id, boardId] });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 4 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | { versionId?: string }
     | null;
   if (!body?.versionId) {

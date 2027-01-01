@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getActiveCallsForUser, getBoardCallParticipants, getCallPlanAccess, startBoardCall } from "@/lib/call-store";
 import { sendCallPush } from "@/lib/call-push-store";
@@ -30,7 +31,9 @@ export async function POST(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 4 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | { boardId?: string; recipientUserId?: string; clientRequestId?: string }
     | null;
   const boardId = body?.boardId?.trim() ?? "";

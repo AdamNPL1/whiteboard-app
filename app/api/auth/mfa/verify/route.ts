@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { factorId?: string; code?: string } | null;
+  const parsedBody = await readBoundedJson(request, 2 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as { factorId?: string; code?: string } | null;
   if (!body?.factorId || !/^\d{6}$/.test(body.code ?? "")) {
     return NextResponse.json({ error: "Enter a valid six-digit authentication code." }, { status: 400 });
   }

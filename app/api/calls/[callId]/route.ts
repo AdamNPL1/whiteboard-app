@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getBoardCallParticipants, getCallSessionForUser, heartbeatCallDeviceSession, transitionBoardCall } from "@/lib/call-store";
 import { CALL_DEVICE_SESSION_HEADER, isValidCallSessionId } from "@/lib/call-device-session";
@@ -45,7 +46,9 @@ export async function PATCH(
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const { callId } = await context.params;
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 2 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | { action?: string; reason?: string }
     | null;
   const action = body?.action ?? "";

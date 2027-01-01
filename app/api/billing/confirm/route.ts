@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import Stripe from "stripe";
 
 import { getWorkspaceAccess } from "@/lib/board-store";
@@ -99,7 +100,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 4 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | {
         sessionId?: string;
       }

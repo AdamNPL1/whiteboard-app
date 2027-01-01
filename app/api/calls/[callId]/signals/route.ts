@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import {
   getRecoverableCallSignals,
@@ -65,7 +66,9 @@ export async function POST(
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { callId } = await context.params;
-  const body = await request.json().catch(() => null);
+  const parsedBody = await readBoundedJson(request, 640 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value;
   if (!uuidPattern.test(callId) || !isCallSignalEnvelope(body) ||
       body.callId !== callId || body.senderUserId !== user.id ||
       !uuidPattern.test(body.messageId) || !isDurableCallSignal(body.data) ||

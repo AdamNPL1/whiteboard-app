@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import Stripe from "stripe";
 
 import { sendAccountDeletedEmail } from "@/lib/email";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import {
   createSupabaseServerAuthClient,
   getSupabaseServiceRoleClient,
@@ -47,7 +49,9 @@ const cancelCustomerSubscriptions = async (stripeCustomerId: string | null) => {
 };
 
 export async function DELETE(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 4 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | { password?: string; confirmation?: string }
     | null;
   const password = body?.password ?? "";
@@ -77,6 +81,14 @@ export async function DELETE(request: NextRequest) {
   if (!user?.id || !user.email) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+
+  const rateLimit = await enforceRateLimit(request, {
+    action: "account-delete",
+    limit: 5,
+    windowSeconds: 900,
+    identifiers: [user.id],
+  });
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
   const providers = Array.isArray(user.app_metadata?.providers)
     ? (user.app_metadata.providers as string[])

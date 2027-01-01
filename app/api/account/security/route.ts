@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { normalizeEmail } from "@/lib/auth-utils";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
@@ -13,7 +14,9 @@ export const runtime = "nodejs";
 type SecurityAction = "display-name" | "email" | "password";
 
 export async function PATCH(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 8 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | {
         action?: SecurityAction;
         displayName?: string;

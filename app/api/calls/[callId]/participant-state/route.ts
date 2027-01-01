@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getCallParticipantStates, updateCallParticipantState } from "@/lib/call-store";
 import type { ParticipantConnectionState } from "@/lib/call-types";
@@ -45,7 +46,9 @@ export async function PATCH(
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { callId } = await context.params;
-  const body = (await request.json().catch(() => null)) as
+  const parsedBody = await readBoundedJson(request, 2 * 1024);
+  if (parsedBody.tooLarge) return requestBodyTooLarge();
+  const body = parsedBody.value as
     | { connectionState?: string; reason?: string; expectedVersion?: number }
     | null;
   const connectionState = body?.connectionState as ParticipantConnectionState;

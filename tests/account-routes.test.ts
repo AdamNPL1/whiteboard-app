@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   deletedTables: [] as string[],
   deleteUser: vi.fn(),
   deletionEmail: vi.fn(),
+  rateLimit: vi.fn(),
+  signInWithPassword: vi.fn(),
 }));
 
 const resultForTable = (table: string) => {
@@ -61,13 +63,17 @@ vi.mock("@/lib/supabase-server", () => ({
   createSupabaseServerAuthClient: vi.fn(() => ({
     auth: {
       getUser: vi.fn(async () => ({ data: { user: mocks.user } })),
-      signInWithPassword: vi.fn(async () => ({ error: mocks.reauthError })),
+      signInWithPassword: mocks.signInWithPassword,
     },
   })),
   getSupabaseServiceRoleClient: vi.fn(() => serviceRole),
 }));
 vi.mock("@/lib/email", () => ({
   sendAccountDeletedEmail: mocks.deletionEmail,
+}));
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: mocks.rateLimit,
+  rateLimitResponse: () => new Response(null, { status: 429 }),
 }));
 
 import { DELETE as deleteAccount } from "@/app/api/account/route";
@@ -87,6 +93,8 @@ describe("account deletion and export", () => {
     mocks.deletedTables.length = 0;
     mocks.deleteUser.mockReset().mockResolvedValue({ error: null });
     mocks.deletionEmail.mockReset().mockResolvedValue(undefined);
+    mocks.rateLimit.mockReset().mockResolvedValue({ allowed: true });
+    mocks.signInWithPassword.mockReset().mockImplementation(async () => ({ error: mocks.reauthError }));
     serviceRole.from.mockClear();
   });
 
@@ -107,6 +115,19 @@ describe("account deletion and export", () => {
       new NextRequest("https://scribooapp.com/api/account/export")
     );
     expect(response.status).toBe(401);
+  });
+
+  it("stops a rate-limited deletion before checking the password", async () => {
+    mocks.user = { id: "user-1", email: "person@example.com" };
+    mocks.rateLimit.mockResolvedValue({ allowed: false });
+
+    const response = await deleteAccount(
+      deletionRequest({ password: "password1", confirmation: "DELETE" })
+    );
+
+    expect(response.status).toBe(429);
+    expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
   });
 
   it("deletes account-owned records only after reauthentication", async () => {
