@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import {
   getBoardSharesForUser,
@@ -39,17 +40,6 @@ const getPublicAppOrigin = (request: NextRequest) => {
     !["localhost", "127.0.0.1"].includes(configuredHostname)
   ) {
     return configuredOrigin;
-  }
-
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const forwardedProtocol =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-  if (
-    forwardedHost &&
-    !forwardedHost.startsWith("localhost") &&
-    !forwardedHost.startsWith("127.0.0.1")
-  ) {
-    return `${forwardedProtocol}://${forwardedHost}`;
   }
 
   return request.nextUrl.origin;
@@ -133,12 +123,16 @@ export async function POST(
         email?: string;
       }
     | null;
+  const email = normalizeEmail(body?.email);
+  if (!isValidEmail(email)) {
+    return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+  }
 
   const rateLimit = await enforceRateLimit(request, {
     action: "board-invitation",
     limit: 10,
     windowSeconds: 60 * 60,
-    identifiers: [user.id, body?.email ?? ""],
+    identifiers: [user.id, email],
   });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
@@ -150,7 +144,7 @@ export async function POST(
       boardId,
       profile?.plan ?? "basic",
       profile?.subscriptionStatus ?? "inactive",
-      body?.email ?? ""
+      email
     );
 
     let inviteEmailSent = false;
@@ -167,8 +161,7 @@ export async function POST(
       inviteEmailSent = true;
     } catch (error) {
       reportOperationalError(error, { area: "email", operation: "board-invitation" });
-      inviteEmailError =
-        error instanceof Error ? error.message : "Could not send invite email.";
+      inviteEmailError = "Could not send invite email.";
     }
 
     return NextResponse.json(

@@ -524,8 +524,7 @@ export async function POST(request: NextRequest) {
   if (!stripeSecretKey || !stripeWebhookSecret) {
     return NextResponse.json(
       {
-        error:
-          "Stripe webhook is not configured yet. Add STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.",
+        error: "Billing webhook is temporarily unavailable.",
       },
       { status: 501 }
     );
@@ -551,14 +550,9 @@ export async function POST(request: NextRequest) {
       signature,
       stripeWebhookSecret
     );
-  } catch (error) {
+  } catch {
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not verify the Stripe webhook signature.",
-      },
+      { error: "Could not verify the Stripe webhook signature." },
       { status: 400 }
     );
   }

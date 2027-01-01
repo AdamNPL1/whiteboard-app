@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  await supabase.auth.signOut({ scope: body?.allDevices ? "global" : "local" });
+  await supabase.auth.signOut({ scope: body?.allDevices === true ? "global" : "local" });
 
   const response = NextResponse.json({ ok: true });
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
-import { normalizeEmail } from "@/lib/auth-utils";
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
 import { mapSupabaseUserToAppUser } from "@/lib/supabase-auth";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       }
     | null;
   const email = normalizeEmail(body?.email ?? "");
-  const password = body?.password ?? "";
+  const password = typeof body?.password === "string" ? body.password : "";
 
   const rateLimit = await enforceRateLimit(request, {
     action: "auth-login",
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
-  if (!email || !password) {
+  if (!isValidEmail(email) || !password) {
     return NextResponse.json(
       { error: "Enter your email and password." },
       { status: 400 }
@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
       });
     }
     if (
+      error?.code === "email_not_confirmed" ||
       error?.message?.toLowerCase().includes("email not confirmed") ||
       error?.message?.toLowerCase().includes("email not verified")
     ) {

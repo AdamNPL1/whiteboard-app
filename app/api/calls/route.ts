@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getActiveCallsForUser, getBoardCallParticipants, getCallPlanAccess, startBoardCall } from "@/lib/call-store";
@@ -9,8 +10,6 @@ import { getCallContactPermission } from "@/lib/call-spam-store";
 
 export const runtime = "nodejs";
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
@@ -36,12 +35,12 @@ export async function POST(request: NextRequest) {
   const body = parsedBody.value as
     | { boardId?: string; recipientUserId?: string; clientRequestId?: string }
     | null;
-  const boardId = body?.boardId?.trim() ?? "";
-  const recipientUserId = body?.recipientUserId?.trim() ?? "";
-  const clientRequestId = body?.clientRequestId?.trim() ?? "";
+  const boardId = typeof body?.boardId === "string" ? body.boardId.trim() : "";
+  const recipientUserId = typeof body?.recipientUserId === "string" ? body.recipientUserId.trim() : "";
+  const clientRequestId = typeof body?.clientRequestId === "string" ? body.clientRequestId.trim() : "";
   if (
-    !boardId || boardId.length > 200 || !uuidPattern.test(recipientUserId) ||
-    !uuidPattern.test(clientRequestId)
+    !boardId || boardId.length > 200 || !isUuid(recipientUserId) ||
+    !isUuid(clientRequestId)
   ) {
     return NextResponse.json({ error: "Invalid call request." }, { status: 400 });
   }

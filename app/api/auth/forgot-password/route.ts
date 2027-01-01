@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
-import { normalizeEmail } from "@/lib/auth-utils";
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
-
-const isValidEmail = (email: string) => /^\S+@\S+\.\S+$/.test(email);
 
 export async function POST(request: NextRequest) {
   const parsedBody = await readBoundedJson(request, 16 * 1024);
@@ -62,7 +60,7 @@ export async function POST(request: NextRequest) {
     redirectTo,
   });
 
-  if (error) {
+  if (error && !["user_not_found", "email_not_confirmed", "over_email_send_rate_limit"].includes(error.code ?? "")) {
     console.error("Supabase password-reset request failed", {
       message: error.message,
       status: error.status,

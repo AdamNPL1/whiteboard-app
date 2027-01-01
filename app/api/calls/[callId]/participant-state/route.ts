@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getCallParticipantStates, updateCallParticipantState } from "@/lib/call-store";
@@ -8,8 +9,6 @@ import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 
 export const runtime = "nodejs";
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const states = new Set<ParticipantConnectionState>([
   "accepting", "connecting", "connected", "reconnecting", "failed",
 ]);
@@ -21,7 +20,7 @@ export async function GET(
   const user = await getSupabaseUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { callId } = await context.params;
-  if (!uuidPattern.test(callId)) {
+  if (!isUuid(callId)) {
     return NextResponse.json({ error: "Call not found." }, { status: 404 });
   }
   try {
@@ -52,8 +51,8 @@ export async function PATCH(
     | { connectionState?: string; reason?: string; expectedVersion?: number }
     | null;
   const connectionState = body?.connectionState as ParticipantConnectionState;
-  const reason = body?.reason?.trim() ?? "";
-  if (!uuidPattern.test(callId) || !states.has(connectionState) || !reason ||
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+  if (!isUuid(callId) || !states.has(connectionState) || !reason ||
       reason.length > 100 || !/^[a-z0-9_]+$/.test(reason) || (body?.expectedVersion !== undefined &&
       (!Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1))) {
     return NextResponse.json({ error: "Invalid participant state." }, { status: 400 });

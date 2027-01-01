@@ -116,6 +116,29 @@ describe("authentication routes", () => {
     );
   });
 
+  it("uses the same confirmation response for a duplicate registration", async () => {
+    mocks.client.auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "user_already_exists", message: "Duplicate account", status: 422 },
+    });
+    const response = await register(
+      request("/api/auth/register", {
+        name: "Person",
+        email: "person@example.com",
+        password: "Secure-board9!",
+        confirmPassword: "Secure-board9!",
+        acceptedLegal: true,
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      email: "person@example.com",
+      user: null,
+      message: "Check your email to confirm your account.",
+    });
+  });
+
   it("requires explicit legal acceptance during registration", async () => {
     const response = await register(
       request("/api/auth/register", {

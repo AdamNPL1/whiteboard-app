@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       await acceptBoardInvitationForUser(
         user.id,
         user.email,
-        body?.token ?? ""
+        typeof body?.token === "string" ? body.token : ""
       )
     );
   } catch (error) {

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { blockCallParticipant, getBlockedCallers, unblockCallParticipant } from "@/lib/call-spam-store";
 import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 
 export const runtime = "nodejs";
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET(request: NextRequest) {
   const user = await getSupabaseUserFromRequest(request);
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   const parsedBody = await readBoundedJson(request, 2 * 1024);
   if (parsedBody.tooLarge) return requestBodyTooLarge();
   const body = parsedBody.value as { userId?: string } | null;
-  if (!body?.userId || !uuidPattern.test(body.userId) || body.userId === user.id) return NextResponse.json({ error: "Invalid participant." }, { status: 400 });
+  if (!body?.userId || !isUuid(body.userId) || body.userId === user.id) return NextResponse.json({ error: "Invalid participant." }, { status: 400 });
   await blockCallParticipant(user.id, body.userId);
   return NextResponse.json({ blocked: true });
 }
@@ -46,7 +46,7 @@ export async function DELETE(request: NextRequest) {
   const parsedBody = await readBoundedJson(request, 2 * 1024);
   if (parsedBody.tooLarge) return requestBodyTooLarge();
   const body = parsedBody.value as { userId?: string } | null;
-  if (!body?.userId || !uuidPattern.test(body.userId)) return NextResponse.json({ error: "Invalid participant." }, { status: 400 });
+  if (!body?.userId || !isUuid(body.userId)) return NextResponse.json({ error: "Invalid participant." }, { status: 400 });
   await unblockCallParticipant(user.id, body.userId);
   return NextResponse.json({ blocked: false });
 }

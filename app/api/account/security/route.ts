@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
-import { normalizeEmail } from "@/lib/auth-utils";
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import {
   createSupabaseServerAuthClient,
@@ -48,7 +48,7 @@ export async function PATCH(request: NextRequest) {
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
   if (action === "display-name") {
-    const displayName = body?.displayName?.trim() ?? "";
+    const displayName = typeof body?.displayName === "string" ? body.displayName.trim() : "";
     if (displayName.length < 2 || displayName.length > 80) {
       return NextResponse.json(
         { error: "Display name must be between 2 and 80 characters." },
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ ok: true, displayName });
   }
 
-  const currentPassword = body?.currentPassword ?? "";
+  const currentPassword = typeof body?.currentPassword === "string" ? body.currentPassword : "";
   if (!currentPassword) {
     return NextResponse.json({ error: "Enter your current password." }, { status: 400 });
   }
@@ -88,7 +88,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (action === "password") {
-    const newPassword = body?.newPassword ?? "";
+    const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
     const passwordPolicyError = getPasswordPolicyError(newPassword);
     if (passwordPolicyError) {
       return NextResponse.json(
@@ -117,7 +117,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   const email = normalizeEmail(body?.email ?? "");
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
+  if (!isValidEmail(email)) {
     return NextResponse.json({ error: "Enter a valid new email address." }, { status: 400 });
   }
   if (email === user.email.toLowerCase()) {

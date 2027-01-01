@@ -45,6 +45,12 @@ describe("API request origin protection", () => {
     ).toBe(true);
   });
 
+  it("blocks mutations from sibling origins even without an Origin header", () => {
+    expect(
+      isCrossSiteApiMutation(request("/api/account", { "sec-fetch-site": "same-site" }, "DELETE"))
+    ).toBe(true);
+  });
+
   it("allows safe reads, non-browser clients, and signed Stripe webhooks", () => {
     expect(isCrossSiteApiMutation(request("/api/boards", {}, "GET"))).toBe(false);
     expect(isCrossSiteApiMutation(request("/api/calls"))).toBe(false);

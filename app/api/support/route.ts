@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { enqueueEmail, type EmailJob } from "@/lib/email-queue";
 import { attemptInitialEmailDelivery } from "@/lib/email-delivery";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
@@ -23,7 +24,6 @@ const categories = new Set([
   "Other",
 ]);
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Allow JSON escaping of the full message and room for the verification token.
 const maxRequestBytes = 40 * 1024;
 export async function POST(request: NextRequest) {
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
   const data = body as Record<string, unknown>;
-  const email = typeof data.email === "string" ? data.email.trim() : "";
+  const email = normalizeEmail(data.email);
   const subject = typeof data.subject === "string" ? data.subject.trim() : "";
   const category = typeof data.category === "string" ? data.category.trim() : "";
   const message = typeof data.message === "string" ? data.message.trim() : "";
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
   });
   if (!rateLimit.allowed) return rateLimitResponse(rateLimit);
 
-  if (!emailPattern.test(email) || email.length > 254) {
+  if (!isValidEmail(email)) {
     return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   }
   if (subject.length < 3 || subject.length > 140) {

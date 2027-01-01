@@ -54,8 +54,8 @@ export async function DELETE(request: NextRequest) {
   const body = parsedBody.value as
     | { password?: string; confirmation?: string }
     | null;
-  const password = body?.password ?? "";
-  const confirmation = body?.confirmation?.trim() ?? "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const confirmation = typeof body?.confirmation === "string" ? body.confirmation.trim() : "";
 
   if (!password) {
     return NextResponse.json(

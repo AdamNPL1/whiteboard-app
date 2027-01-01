@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
   const body = parsedBody.value as
     | { password?: string; confirmPassword?: string }
     | null;
-  const password = body?.password ?? "";
-  const confirmPassword = body?.confirmPassword ?? "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const confirmPassword = typeof body?.confirmPassword === "string" ? body.confirmPassword : "";
 
   const passwordPolicyError = getPasswordPolicyError(password);
   if (passwordPolicyError) {

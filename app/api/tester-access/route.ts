@@ -3,6 +3,7 @@ import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import {
   getTesterAccessSignature,
+  matchesTesterAccessSignature,
   TESTER_ACCESS_COOKIE,
 } from "@/lib/tester-access";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
@@ -31,12 +32,12 @@ export async function POST(request: NextRequest) {
   const body = parsedBody.value as
     | { password?: string }
     | null;
-  const password = body?.password?.trim() ?? "";
+  const password = typeof body?.password === "string" ? body.password.trim() : "";
 
   const suppliedSignature = await getTesterAccessSignature(password);
   const expectedSignature = await getTesterAccessSignature(configuredPassword);
 
-  if (!password || suppliedSignature !== expectedSignature) {
+  if (!password || !matchesTesterAccessSignature(suppliedSignature, expectedSignature)) {
     return NextResponse.json(
       { error: "That private access password is incorrect." },
       { status: 401 }

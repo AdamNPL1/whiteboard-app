@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 
 import { getCallSessionForUser } from "@/lib/call-store";
 import { generateCloudflareTurnCredentials } from "@/lib/cloudflare-turn";
@@ -8,8 +9,6 @@ import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 
 export const runtime = "nodejs";
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const hasCloudflareTurnConfiguration = () =>
   Boolean(
@@ -33,7 +32,7 @@ export async function POST(
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const { callId } = await context.params;
-  if (!uuidPattern.test(callId)) {
+  if (!isUuid(callId)) {
     return NextResponse.json({ error: "Call not found." }, { status: 404 });
   }
 

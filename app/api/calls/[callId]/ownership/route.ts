@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
@@ -8,7 +9,6 @@ import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 
 export const runtime = "nodejs";
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(
   request: NextRequest,
@@ -22,7 +22,7 @@ export async function POST(
   if (parsedBody.tooLarge) return requestBodyTooLarge();
   const body = parsedBody.value as { action?: string } | null;
   const action = body?.action;
-  if (!uuidPattern.test(callId) || !isValidCallSessionId(sessionId) || !["claim", "heartbeat"].includes(action ?? "")) {
+  if (!isUuid(callId) || !isValidCallSessionId(sessionId) || !["claim", "heartbeat"].includes(action ?? "")) {
     return NextResponse.json({ error: "Invalid call ownership request." }, { status: 400 });
   }
 

@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 export const TESTER_ACCESS_COOKIE = "scriboo_tester_access";
 
 export const getTesterAccessSignature = async (secret: string) => {
@@ -9,10 +11,16 @@ export const getTesterAccessSignature = async (secret: string) => {
     .join("");
 };
 
+const signaturePattern = /^[0-9a-f]{64}$/;
+
+export const matchesTesterAccessSignature = (value: string, expected: string) =>
+  signaturePattern.test(value) && signaturePattern.test(expected) &&
+  timingSafeEqual(Buffer.from(value, "hex"), Buffer.from(expected, "hex"));
+
 export const hasValidTesterAccess = async (cookieValue?: string) => {
   const secret = process.env.TESTER_ACCESS_PASSWORD?.trim();
 
   if (!secret || !cookieValue) return false;
 
-  return cookieValue === (await getTesterAccessSignature(secret));
+  return matchesTesterAccessSignature(cookieValue, await getTesterAccessSignature(secret));
 };

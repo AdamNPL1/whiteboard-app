@@ -4,6 +4,7 @@ import Stripe from "stripe";
 
 import { getWorkspaceAccess } from "@/lib/board-store";
 import { sendSubscriptionLifecycleEmail } from "@/lib/email";
+import { reportOperationalError } from "@/lib/monitoring";
 import {
   ensureProfileForSupabaseUser,
   type AppProfileSubscriptionStatus,
@@ -40,38 +41,13 @@ const getLegacyStripePriceEnvKey = () => "STRIPE_PRICE_PRO_MONTHLY";
 const isStripePriceId = (value: string | undefined | null): value is string =>
   typeof value === "string" && value.trim().startsWith("price_");
 
-const resolveStripePriceId = (
-  currency: BillingCurrency
-): {
-  priceId?: string;
-  checkedKeys: string[];
-} => {
-  const checkedKeys: string[] = [];
-  const preferredKey = getStripePriceEnvKey(currency);
-  const preferredValue = process.env[preferredKey];
-  checkedKeys.push(preferredKey);
-
-  if (isStripePriceId(preferredValue)) {
-    return {
-      priceId: preferredValue.trim(),
-      checkedKeys,
-    };
-  }
-
+const resolveStripePriceId = (currency: BillingCurrency) => {
+  const preferredValue = process.env[getStripePriceEnvKey(currency)];
+  if (isStripePriceId(preferredValue)) return preferredValue.trim();
   if (currency === "pln") {
-    const legacyKey = getLegacyStripePriceEnvKey();
-    const legacyValue = process.env[legacyKey];
-    checkedKeys.push(legacyKey);
-
-    if (isStripePriceId(legacyValue)) {
-      return {
-        priceId: legacyValue.trim(),
-        checkedKeys,
-      };
-    }
+    const legacyValue = process.env[getLegacyStripePriceEnvKey()];
+    if (isStripePriceId(legacyValue)) return legacyValue.trim();
   }
-
-  return { checkedKeys };
 };
 
 const hasActiveSubscriptionStatus = (
@@ -95,29 +71,6 @@ const getPlanFromStripeSubscription = (
   }
 
   return "basic";
-};
-
-const getBillingCheckoutErrorMessage = (error: unknown) => {
-  const fallback = "Could not create the Stripe Checkout session.";
-
-  if (!(error instanceof Error)) {
-    return fallback;
-  }
-
-  const message = error.message;
-
-  if (
-    message.includes("Expired API Key provided") ||
-    message.includes("Invalid API Key provided")
-  ) {
-    return "Your Stripe secret key is expired or invalid. Replace STRIPE_SECRET_KEY in .env.local with a current key from the Stripe dashboard, then restart the app.";
-  }
-
-  if (message.includes("No such price")) {
-    return "One of your Stripe price IDs is invalid. Check the STRIPE_PRICE_*_MONTHLY_PLN and STRIPE_PRICE_*_MONTHLY_EUR values in .env.local.";
-  }
-
-  return message || fallback;
 };
 
 const updateProfileBilling = async ({
@@ -202,7 +155,7 @@ export async function POST(request: NextRequest) {
   const targetPlan = body?.targetPlan ?? "";
   const targetCurrency = body?.targetCurrency ?? "pln";
   const confirmSubscriptionChange = body?.confirmSubscriptionChange === true;
-  const attemptId = body?.attemptId?.trim() ?? "";
+  const attemptId = typeof body?.attemptId === "string" ? body.attemptId.trim() : "";
 
   if (!isPurchasablePlan(targetPlan)) {
     return NextResponse.json(
@@ -236,19 +189,16 @@ export async function POST(request: NextRequest) {
   }
 
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-  const { priceId: stripePriceId, checkedKeys: checkedStripePriceKeys } =
-    resolveStripePriceId(targetCurrency);
+  const stripePriceId = resolveStripePriceId(targetCurrency);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
   if (!stripeSecretKey || !stripePriceId || !appUrl) {
-    const missingConfigDetails = !stripePriceId
-      ? ` Checked price variables: ${checkedStripePriceKeys.join(", ")}.`
-      : "";
+    reportOperationalError(new Error("Checkout configuration incomplete"), {
+      area: "stripe",
+      operation: "checkout-configuration",
+    });
     const response = NextResponse.json(
-      {
-        error:
-          `Checkout is not configured yet. Add STRIPE_SECRET_KEY, NEXT_PUBLIC_APP_URL, and valid Stripe price IDs.${missingConfigDetails}`,
-      },
+      { error: "Checkout is temporarily unavailable." },
       { status: 501 }
     );
 
@@ -586,10 +536,9 @@ export async function POST(request: NextRequest) {
         : undefined
     );
   } catch (error) {
+    reportOperationalError(error, { area: "stripe", operation: "checkout" });
     return NextResponse.json(
-      {
-        error: getBillingCheckoutErrorMessage(error),
-      },
+      { error: "Could not create the Stripe Checkout session." },
       { status: 500 }
     );
   }

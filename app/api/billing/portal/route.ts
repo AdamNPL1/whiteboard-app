@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { reportOperationalError } from "@/lib/monitoring";
 import Stripe from "stripe";
 
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
@@ -68,8 +69,7 @@ export async function POST(request: NextRequest) {
   if (!stripeSecretKey || !appUrl) {
     return NextResponse.json(
       {
-        error:
-          "Billing portal is not configured yet. Add STRIPE_SECRET_KEY and NEXT_PUBLIC_APP_URL.",
+        error: "The billing portal is temporarily unavailable.",
       },
       { status: 501 }
     );
@@ -143,13 +143,9 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error) {
+    reportOperationalError(error, { area: "stripe", operation: "billing-portal" });
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not create the billing portal session.",
-      },
+      { error: "Could not open the billing portal." },
       { status: 500 }
     );
   }

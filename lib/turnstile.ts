@@ -22,7 +22,7 @@ export const verifyTurnstileToken = async (
   // forgotten or removed.
   if (!secret) return process.env.NODE_ENV !== "production";
 
-  const normalizedToken = token?.trim() ?? "";
+  const normalizedToken = typeof token === "string" ? token.trim() : "";
   if (!normalizedToken || normalizedToken.length > 2_048) return false;
 
   const form = new FormData();

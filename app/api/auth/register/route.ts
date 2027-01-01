@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
-import { normalizeEmail } from "@/lib/auth-utils";
+import { isValidEmail, normalizeEmail } from "@/lib/auth-utils";
 import { ensureProfileForSupabaseUser } from "@/lib/profile-store";
 import { mapSupabaseUserToAppUser } from "@/lib/supabase-auth";
 import { createSupabaseServerAuthClient } from "@/lib/supabase-server";
@@ -11,8 +11,6 @@ import { verifyTurnstileToken } from "@/lib/turnstile";
 import { getPasswordPolicyError } from "@/lib/password-policy";
 
 export const runtime = "nodejs";
-
-const isValidEmail = (email: string) => /^\S+@\S+\.\S+$/.test(email);
 
 export async function POST(request: NextRequest) {
   const parsedBody = await readBoundedJson(request, 16 * 1024);
@@ -27,10 +25,10 @@ export async function POST(request: NextRequest) {
         turnstileToken?: string;
       }
     | null;
-  const name = (body?.name ?? "").trim();
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = normalizeEmail(body?.email ?? "");
-  const password = body?.password ?? "";
-  const confirmPassword = body?.confirmPassword ?? "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const confirmPassword = typeof body?.confirmPassword === "string" ? body.confirmPassword : "";
   const acceptedLegal = body?.acceptedLegal === true;
 
   const rateLimit = await enforceRateLimit(request, {
@@ -126,14 +124,13 @@ export async function POST(request: NextRequest) {
     const errorMessage = error.message.toLowerCase();
 
     if (
+      error.code === "user_already_exists" ||
+      error.code === "email_exists" ||
       errorMessage.includes("already registered") ||
       errorMessage.includes("already been registered") ||
       errorMessage.includes("user already exists")
     ) {
-      return NextResponse.json(
-        { error: "An account with this email already exists." },
-        { status: 409 }
-      );
+      return NextResponse.json({ ok: true, email, user: null, message: "Check your email to confirm your account." });
     }
 
     if (

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import {
@@ -14,8 +15,6 @@ import { getSupabaseUserFromRequest } from "@/lib/supabase-auth";
 
 export const runtime = "nodejs";
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const signalingError = (error: unknown) => {
   const code = error instanceof Error ? error.message.split(":", 1)[0] : "";
@@ -40,7 +39,7 @@ export async function GET(
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { callId } = await context.params;
   const signalingVersion = Number(request.nextUrl.searchParams.get("version"));
-  if (!uuidPattern.test(callId) || !Number.isSafeInteger(signalingVersion) || signalingVersion < 1) {
+  if (!isUuid(callId) || !Number.isSafeInteger(signalingVersion) || signalingVersion < 1) {
     return NextResponse.json({ error: "Invalid signaling request." }, { status: 400 });
   }
   const limit = await enforceRateLimit(request, {
@@ -69,9 +68,9 @@ export async function POST(
   const parsedBody = await readBoundedJson(request, 640 * 1024);
   if (parsedBody.tooLarge) return requestBodyTooLarge();
   const body = parsedBody.value;
-  if (!uuidPattern.test(callId) || !isCallSignalEnvelope(body) ||
+  if (!isUuid(callId) || !isCallSignalEnvelope(body) ||
       body.callId !== callId || body.senderUserId !== user.id ||
-      !uuidPattern.test(body.messageId) || !isDurableCallSignal(body.data) ||
+      !isUuid(body.messageId) || !isDurableCallSignal(body.data) ||
       Math.abs(Date.now() - body.sentAt) > 2 * 60 * 1000) {
     return NextResponse.json({ error: "Invalid signaling message." }, { status: 400 });
   }

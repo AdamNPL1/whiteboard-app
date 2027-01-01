@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const CROSS_SITE_VALUES = new Set(["cross-site", "none"]);
+const CROSS_SITE_VALUES = new Set(["cross-site", "same-site", "none"]);
 
 // Stripe authenticates its server-to-server webhook with a signature. It does
 // not carry a browser Origin header and is not vulnerable to session CSRF.
@@ -20,7 +20,7 @@ export const isCrossSiteApiMutation = (request: NextRequest) => {
   if (fetchSite && CROSS_SITE_VALUES.has(fetchSite)) return true;
 
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  if (origin === null) return false;
 
   try {
     return new URL(origin).origin !== request.nextUrl.origin;

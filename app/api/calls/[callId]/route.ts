@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/identifiers";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
 
 import { getBoardCallParticipants, getCallSessionForUser, heartbeatCallDeviceSession, transitionBoardCall } from "@/lib/call-store";
@@ -9,8 +10,6 @@ import { sendCallPush } from "@/lib/call-push-store";
 
 export const runtime = "nodejs";
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedActions = new Set([
   "accept", "decline", "cancel", "begin-ending", "end",
   "report-unavailable", "report-failed",
@@ -24,7 +23,7 @@ export async function GET(
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const { callId } = await context.params;
-  if (!uuidPattern.test(callId)) {
+  if (!isUuid(callId)) {
     return NextResponse.json({ error: "Call not found." }, { status: 404 });
   }
 
@@ -52,11 +51,11 @@ export async function PATCH(
     | { action?: string; reason?: string }
     | null;
   const action = body?.action ?? "";
-  const reason = body?.reason?.trim();
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : undefined;
   if (
-    !uuidPattern.test(callId) || !allowedActions.has(action) ||
-    (reason !== undefined &&
-      (reason.length === 0 || reason.length > 100 || !/^[a-z0-9_]+$/.test(reason)))
+    !isUuid(callId) || !allowedActions.has(action) ||
+    (body?.reason !== undefined &&
+      (!reason || reason.length > 100 || !/^[a-z0-9_]+$/.test(reason)))
   ) {
     return NextResponse.json({ error: "Invalid call action." }, { status: 400 });
   }

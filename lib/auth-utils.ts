@@ -1,4 +1,8 @@
-export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+export const normalizeEmail = (email: unknown) =>
+  typeof email === "string" ? email.trim().toLowerCase() : "";
+
+export const isValidEmail = (email: string) =>
+  email.length <= 254 && /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email);
 
 const INTERNAL_REDIRECT_BASE = "https://scriboo.invalid";
 

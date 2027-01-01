@@ -1,6 +1,7 @@
 import "server-only";
 
 import webpush, { type PushSubscription } from "web-push";
+import { isBrowserPushEndpoint } from "@/lib/push-endpoint";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase-server";
 
 export type CallPushPayload = {
@@ -26,7 +27,9 @@ export const saveCallPushSubscription = async (
   userAgent: string | null
 ) => {
   const keys = subscription.keys;
-  if (!subscription.endpoint || !keys?.p256dh || !keys.auth) throw new Error("INVALID_PUSH_SUBSCRIPTION");
+  if (!isBrowserPushEndpoint(subscription.endpoint) || !keys?.p256dh || !keys.auth) {
+    throw new Error("INVALID_PUSH_SUBSCRIPTION");
+  }
   const { error } = await getSupabaseServiceRoleClient().from("call_push_subscriptions").upsert({
     user_id: userId,
     endpoint: subscription.endpoint,
@@ -78,6 +81,7 @@ export const sendCallPush = async (userId: string, payload: CallPushPayload) => 
     .select("endpoint,p256dh,auth").eq("user_id", userId);
   if (error) throw new Error(`PUSH_SUBSCRIPTION_READ_FAILED:${error.message}`);
   await Promise.all((data ?? []).map(async (row) => {
+    if (!isBrowserPushEndpoint(row.endpoint)) return;
     try {
       await webpush.sendNotification({
         endpoint: row.endpoint,

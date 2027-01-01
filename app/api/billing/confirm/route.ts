@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson, requestBodyTooLarge } from "@/lib/request-body";
+import { reportOperationalError } from "@/lib/monitoring";
 import Stripe from "stripe";
 
 import { getWorkspaceAccess } from "@/lib/board-store";
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
 
   if (!stripeSecretKey) {
     return NextResponse.json(
-      { error: "Missing STRIPE_SECRET_KEY in .env.local." },
+      { error: "Billing confirmation is temporarily unavailable." },
       { status: 500 }
     );
   }
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
         sessionId?: string;
       }
     | null;
-  const sessionId = body?.sessionId?.trim() ?? "";
+  const sessionId = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
 
   if (!sessionId) {
     return NextResponse.json(
@@ -125,13 +126,9 @@ export async function POST(request: NextRequest) {
       expand: ["subscription"],
     });
   } catch (error) {
+    reportOperationalError(error, { area: "stripe", operation: "checkout-confirmation" });
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not load the Stripe checkout session.",
-      },
+      { error: "Could not load the Stripe checkout session." },
       { status: 500 }
     );
   }
@@ -209,8 +206,9 @@ export async function POST(request: NextRequest) {
     .eq("id", user.id);
 
   if (updateError) {
+    reportOperationalError(updateError, { area: "billing", operation: "update-confirmed-subscription" });
     return NextResponse.json(
-      { error: `SUPABASE_BILLING_UPDATE_FAILED:${updateError.message}` },
+      { error: "Could not update your subscription. Please try again shortly." },
       { status: 500 }
     );
   }
