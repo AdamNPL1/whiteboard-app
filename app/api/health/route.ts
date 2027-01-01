@@ -31,13 +31,7 @@ export async function GET() {
       });
     }
     return NextResponse.json(
-      {
-        status: health.healthy ? "ok" : "degraded",
-        database: health.components.database,
-        components: health.components,
-        responseTimeMs: Date.now() - startedAt,
-        checkedAt: new Date().toISOString(),
-      },
+      { status: health.healthy ? "ok" : "degraded" },
       { status: health.healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
@@ -48,7 +42,7 @@ export async function GET() {
       durationMs: Date.now() - startedAt,
     });
     return NextResponse.json(
-      { status: "degraded", components: { database: "unavailable" }, checkedAt: new Date().toISOString() },
+      { status: "degraded" },
       { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
