@@ -8,6 +8,7 @@ import {
   getSupabaseUrl,
 } from "@/lib/supabase-public-env";
 import { getSupabaseServiceRoleKey } from "@/lib/supabase-service-role-env";
+import { supabaseCookieOptions } from "@/lib/supabase-cookie-options";
 
 let supabaseServerClient: SupabaseClient | null = null;
 let supabaseServiceRoleClient: SupabaseClient | null = null;
@@ -65,6 +66,7 @@ export const createSupabaseServerAuthClient = (
   cookieStore: SupabaseAuthCookieStore
 ) =>
   createServerClient(getSupabaseUrl(), getSupabaseAnonKey(), {
+    cookieOptions: supabaseCookieOptions,
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -58,7 +58,9 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const response = NextResponse.redirect(redirectUrl);
+  const response = NextResponse.redirect(redirectUrl, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 
   responseCookies.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, options);
