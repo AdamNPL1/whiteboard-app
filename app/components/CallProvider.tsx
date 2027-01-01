@@ -2392,11 +2392,22 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       try {
         const response = await fetch("/api/auth/me", { cache: "no-store" });
         if (!response.ok) {
-          setUser(null);
+          if (response.status === 401) setUser(null);
           return;
         }
         const data = (await response.json()) as { user?: CurrentUser | null };
-        setUser(data.user?.id ? data.user : null);
+        const nextUser = data.user;
+        if (nextUser === null) {
+          setUser(null);
+        } else if (nextUser?.id) {
+          setUser((previous) =>
+            previous?.id === nextUser.id &&
+            previous.name === nextUser.name &&
+            previous.email === nextUser.email
+              ? previous
+              : nextUser
+          );
+        }
       } catch {
         // A brief network interruption must not log the user out locally and
         // tear down calling while the authenticated session still exists.
@@ -2417,16 +2428,32 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     const handleAppAuthChange = () => {
       void refreshIdentity();
     };
+    const refreshVisibleIdentity = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void refreshIdentity();
+      }
+    };
     window.addEventListener("scriboo-auth-changed", handleAppAuthChange);
+    window.addEventListener("online", refreshVisibleIdentity);
+    window.addEventListener("pageshow", refreshVisibleIdentity);
+    document.addEventListener("visibilitychange", refreshVisibleIdentity);
     const supabase = getSupabaseBrowserClient();
     const { data } = supabase.auth.onAuthStateChange(() => {
       window.setTimeout(() => void refreshIdentity(), 0);
     });
     return () => {
       window.removeEventListener("scriboo-auth-changed", handleAppAuthChange);
+      window.removeEventListener("online", refreshVisibleIdentity);
+      window.removeEventListener("pageshow", refreshVisibleIdentity);
+      document.removeEventListener("visibilitychange", refreshVisibleIdentity);
       data.subscription.unsubscribe();
     };
   }, [refreshIdentity]);
+
+  const callBoardId = board?.id;
+  useEffect(() => {
+    if (callBoardId && !userRef.current) void refreshIdentity();
+  }, [callBoardId, refreshIdentity]);
 
   useEffect(() => {
     const existing = userChannelRef.current;
